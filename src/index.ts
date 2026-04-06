@@ -1,4 +1,5 @@
 import {
+  activateLogging,
   churchtoolsClient,
   errorHelper,
 } from "@churchtools/churchtools-client";
@@ -13,6 +14,7 @@ interface Config {
   username: string;
   password: string;
   calendarId: number;
+  apiToken?: string;
 }
 
 function loadConfig(configPath: string): Config {
@@ -75,10 +77,14 @@ async function login(config: Config) {
   churchtoolsClient.setBaseUrl(config.url);
 
   try {
-    await churchtoolsClient.post("/login", {
-      username: config.username,
-      password: config.password,
-    });
+    if (config.apiToken) {
+      churchtoolsClient.setUnauthorizedInterceptor(config.apiToken);
+    } else {
+      await churchtoolsClient.post("/login", {
+        username: config.username,
+        password: config.password,
+      });
+    }
   } catch (error) {
     console.error(
       "Login failed:",
@@ -105,6 +111,7 @@ async function main() {
   const configPath = args.find((a) => !a.startsWith("--")) || "config.json";
 
   const config = loadConfig(configPath);
+  activateLogging();
   await login(config);
 
   if (showCalendars) {

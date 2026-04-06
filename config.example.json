@@ -2,5 +2,6 @@
   "url": "https://your-instance.church.tools",
   "username": "your-username",
   "password": "your-password",
-  "calendarId": 1
+  "calendarId": 1,
+  "apiToken": "your-api-token-if-using-api-auth"
 }
