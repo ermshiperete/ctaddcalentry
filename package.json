@@ -1,0 +1,23 @@
+{
+  "name": "ctaddcalentry",
+  "version": "1.0.0",
+  "description": "CLI tool to add calendar entries to ChurchTools",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "build": "tsc",
+    "run": "node dist/index.js"
+  },
+  "dependencies": {
+    "@churchtools/churchtools-client": "^1.6.0",
+    "@types/readline-sync": "^1.4.8",
+    "@types/tough-cookie": "^4.0.5",
+    "axios-cookiejar-support": "^4.0.7",
+    "readline-sync": "^1.4.10",
+    "tough-cookie": "^5.1.2",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "^25.5.2"
+  }
+}
