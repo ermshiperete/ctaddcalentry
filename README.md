@@ -43,13 +43,41 @@ To list available calendars (useful for finding your `calendarId`):
 npm start -- --list-calendars
 ```
 
-The tool will prompt you for:
+### Interactive mode
+
+Without `--csv`, the tool prompts you for:
 
 - **Title** — name of the calendar entry
 - **Date** — in `YYYY-MM-DD` format
 - **Start time** — in `HH:MM` format
 - **End time** — in `HH:MM` format
 - **Description** — optional
+
+### CSV import
+
+Pass a CSV file to create multiple entries at once:
+
+```bash
+npm start -- --csv entries.csv
+```
+
+The CSV must have a header row with these columns (case-insensitive):
+
+| Column      | Required | Example        |
+|-------------|----------|----------------|
+| title       | yes      | Team Meeting   |
+| date        | yes      | 2025-08-01     |
+| starttime   | yes      | 09:00          |
+| endtime     | yes      | 10:30          |
+| description | no       | Weekly standup  |
+
+Example CSV:
+
+```csv
+title,date,starttime,endtime,description
+Team Meeting,2025-08-01,09:00,10:30,Weekly standup
+Youth Group,2025-08-02,18:00,20:00,
+```
 
 ## Build
 

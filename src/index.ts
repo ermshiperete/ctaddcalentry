@@ -35,7 +35,16 @@ function loadConfig(configPath: string): Config {
   return config;
 }
 
-function promptEntry() {
+interface AppointmentData {
+  caption: string;
+  startDate: string;
+  endDate: string;
+  allDay: boolean;
+  note: string;
+  repeatId: number;
+}
+
+function promptEntry(): AppointmentData[] {
   const title = readlineSync.question("Title: ");
   if (!title) {
     console.error("Title is required.");
@@ -62,14 +71,93 @@ function promptEntry() {
 
   const description = readlineSync.question("Description (optional): ");
 
-  return {
+  return [{
     caption: title,
     startDate: `${dateStr}T${startTime}:00`,
     endDate: `${dateStr}T${endTime}:00`,
     allDay: false,
     note: description || "",
     repeatId: 0,
-  };
+  }];
+}
+
+function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      fields.push(current);
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  fields.push(current);
+  return fields;
+}
+
+function loadEntriesFromCsv(csvPath: string): AppointmentData[] {
+  const resolved = path.resolve(csvPath);
+  if (!fs.existsSync(resolved)) {
+    console.error(`CSV file not found: ${resolved}`);
+    process.exit(1);
+  }
+
+  const lines = fs.readFileSync(resolved, "utf-8")
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "");
+
+  if (lines.length < 2) {
+    console.error("CSV file must have a header row and at least one data row.");
+    process.exit(1);
+  }
+
+  const header = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+  const required = ["title", "date", "starttime", "endtime"];
+  for (const field of required) {
+    if (!header.includes(field)) {
+      console.error(`CSV missing required column: "${field}"`);
+      process.exit(1);
+    }
+  }
+
+  const entries: AppointmentData[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const values = parseCsvLine(lines[i]);
+    const row: Record<string, string> = {};
+    for (let j = 0; j < header.length; j++) {
+      row[header[j]] = (values[j] ?? "").trim();
+    }
+
+    if (!row["title"]) {
+      console.error(`Row ${i + 1}: title is required.`);
+      process.exit(1);
+    }
+
+    entries.push({
+      caption: row["title"],
+      startDate: `${row["date"]}T${row["starttime"]}:00`,
+      endDate: `${row["date"]}T${row["endtime"]}:00`,
+      allDay: false,
+      note: row["description"] || "",
+      repeatId: 0,
+    });
+  }
+
+  return entries;
 }
 
 async function login(config: Config) {
@@ -105,10 +193,36 @@ async function listCalendars() {
   }
 }
 
+function getArgValue(args: string[], flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  if (idx !== -1 && idx + 1 < args.length) {
+    return args[idx + 1];
+  }
+  return undefined;
+}
+
+async function createAppointments(calendarId: number, entries: AppointmentData[]) {
+  for (const entry of entries) {
+    try {
+      const result = await churchtoolsClient.post<{ id: number; caption: string }>(
+        `/calendars/${calendarId}/appointments`,
+        entry
+      );
+      console.log(`Created: "${result.caption}" (ID: ${result.id})`);
+    } catch (error) {
+      console.error(
+        `Failed to create "${entry.caption}":`,
+        errorHelper.getTranslatedErrorMessage(error)
+      );
+    }
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const showCalendars = args.includes("--list-calendars");
-  const configPath = args.find((a) => !a.startsWith("--")) || "config.json";
+  const csvPath = getArgValue(args, "--csv");
+  const configPath = args.find((a) => !a.startsWith("--") && a !== csvPath) || "config.json";
 
   const config = loadConfig(configPath);
   activateLogging();
@@ -119,23 +233,10 @@ async function main() {
     return;
   }
 
-  // Prompt user for calendar entry details
-  const entry = promptEntry();
+  const entries = csvPath ? loadEntriesFromCsv(csvPath) : promptEntry();
 
-  // Create calendar appointment
-  try {
-    const result = await churchtoolsClient.post<{ id: number; caption: string }>(
-      `/calendars/${config.calendarId}/appointments`,
-      entry
-    );
-    console.log(`\nCalendar entry created successfully! (ID: ${result.id})`);
-  } catch (error) {
-    console.error(
-      "Failed to create calendar entry:",
-      errorHelper.getTranslatedErrorMessage(error)
-    );
-    process.exit(1);
-  }
+  console.log(`\nCreating ${entries.length} calendar entry/entries...\n`);
+  await createAppointments(config.calendarId, entries);
 }
 
 main();
