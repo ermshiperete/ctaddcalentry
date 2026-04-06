@@ -2,6 +2,7 @@ import {
   activateLogging,
   churchtoolsClient,
   errorHelper,
+  LOG_LEVEL_INFO,
 } from "@churchtools/churchtools-client";
 import { wrapper } from "axios-cookiejar-support";
 import { CookieJar } from "tough-cookie";
@@ -36,12 +37,13 @@ function loadConfig(configPath: string): Config {
 }
 
 interface AppointmentData {
-  caption: string;
+  title: string;
   startDate: string;
   endDate: string;
   allDay: boolean;
   note: string;
   repeatId: number;
+  isInternal: boolean;
 }
 
 function promptEntry(): AppointmentData[] {
@@ -72,12 +74,13 @@ function promptEntry(): AppointmentData[] {
   const description = readlineSync.question("Description (optional): ");
 
   return [{
-    caption: title,
-    startDate: `${dateStr}T${startTime}:00`,
-    endDate: `${dateStr}T${endTime}:00`,
+    title: title,
+    startDate: `${dateStr}T${startTime}:00Z`,
+    endDate: `${dateStr}T${endTime}:00Z`,
     allDay: false,
     note: description || "",
     repeatId: 0,
+    isInternal: true,
   }];
 }
 
@@ -148,12 +151,13 @@ function loadEntriesFromCsv(csvPath: string): AppointmentData[] {
     }
 
     entries.push({
-      caption: row["title"],
-      startDate: `${row["date"]}T${row["starttime"]}:00`,
-      endDate: `${row["date"]}T${row["endtime"]}:00`,
+      title: row["title"],
+      startDate: `${row["date"]}T${row["starttime"]}:00Z`,
+      endDate: `${row["date"]}T${row["endtime"]}:00Z`,
       allDay: false,
       note: row["description"] || "",
       repeatId: 0,
+      isInternal: true,
     });
   }
 
@@ -204,14 +208,14 @@ function getArgValue(args: string[], flag: string): string | undefined {
 async function createAppointments(calendarId: number, entries: AppointmentData[]) {
   for (const entry of entries) {
     try {
-      const result = await churchtoolsClient.post<{ id: number; caption: string }>(
+      const result = await churchtoolsClient.post<{ id: number; title: string }>(
         `/calendars/${calendarId}/appointments`,
         entry
       );
-      console.log(`Created: "${result.caption}" (ID: ${result.id})`);
+      console.log(`Created: "${result.title}" (ID: ${result.id})`);
     } catch (error) {
       console.error(
-        `Failed to create "${entry.caption}":`,
+        `Failed to create "${entry.title}":`,
         errorHelper.getTranslatedErrorMessage(error)
       );
     }
@@ -225,7 +229,7 @@ async function main() {
   const configPath = args.find((a) => !a.startsWith("--") && a !== csvPath) || "config.json";
 
   const config = loadConfig(configPath);
-  activateLogging();
+  activateLogging(LOG_LEVEL_INFO);
   await login(config);
 
   if (showCalendars) {

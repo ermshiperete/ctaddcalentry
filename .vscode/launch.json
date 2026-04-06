@@ -9,8 +9,10 @@
       "request": "launch",
       "runtimeArgs": [
         "start",
-        // "--",
+        "--",
         // "--list-calendars"
+        "--csv",
+        "test.csv"
       ],
       "runtimeExecutable": "npm",
       "skipFiles": [
