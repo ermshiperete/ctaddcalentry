@@ -70,13 +70,16 @@ The CSV must have a header row with these columns (case-insensitive):
 | starttime   | yes      | 09:00          |
 | endtime     | yes      | 10:30          |
 | description | no       | Weekly standup  |
+| resource    | no       | GH Ndd oben    |
+
+If a `resource` column is present, the tool looks up the resource by name and books it for the appointment. The resource name must match exactly (case-insensitive). If a resource is not found, the entry is skipped and available resources are listed.
 
 Example CSV:
 
 ```csv
-title,date,starttime,endtime,description
-Team Meeting,2025-08-01,09:00,10:30,Weekly standup
-Youth Group,2025-08-02,18:00,20:00,
+title,date,starttime,endtime,description,resource
+Team Meeting,2025-08-01,09:00,10:30,Weekly standup,GH Ndd oben
+Youth Group,2025-08-02,18:00,20:00,,
 ```
 
 ## Build

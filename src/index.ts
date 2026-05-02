@@ -44,6 +44,7 @@ interface AppointmentData {
   note: string;
   repeatId: number;
   isInternal: boolean;
+  resource?: string;
 }
 
 function promptEntry(): AppointmentData[] {
@@ -158,6 +159,7 @@ function loadEntriesFromCsv(csvPath: string): AppointmentData[] {
       note: row["description"] || "",
       repeatId: 0,
       isInternal: true,
+      resource: row["resource"] || undefined,
     });
   }
 
@@ -189,6 +191,39 @@ async function login(config: Config) {
   console.log(`Logged in as: ${whoAmI.firstName} ${whoAmI.lastName}`);
 }
 
+interface CTResource {
+  id: number;
+  name: string;
+  nameTranslated: string;
+}
+
+let cachedResources: CTResource[] | null = null;
+
+async function fetchResources(): Promise<CTResource[]> {
+  if (cachedResources) {
+    return cachedResources;
+  }
+  const masterData = await churchtoolsClient.get<{ resources: CTResource[] }>("/resource/masterdata");
+  cachedResources = masterData.resources ?? [];
+  return cachedResources;
+}
+
+async function resolveResourceId(resourceName: string): Promise<number | null> {
+  const resources = await fetchResources();
+  const nameLower = resourceName.toLowerCase();
+  const match = resources.find(
+    (r) => r.name?.toLowerCase() === nameLower || r.nameTranslated?.toLowerCase() === nameLower
+  );
+  if (!match) {
+    console.error(`Resource not found: "${resourceName}". Available resources:`);
+    for (const r of resources) {
+      console.error(`  ${r.id}: ${r.nameTranslated || r.name}`);
+    }
+    return null;
+  }
+  return match.id;
+}
+
 async function listCalendars() {
   const calendars = await churchtoolsClient.get<{ id: number; name: string }[]>("/calendars");
   console.log("\nAvailable calendars:");
@@ -208,11 +243,26 @@ function getArgValue(args: string[], flag: string): string | undefined {
 async function createAppointments(calendarId: number, entries: AppointmentData[]) {
   for (const entry of entries) {
     try {
+      const { resource, ...appointmentFields } = entry;
+
+      let bookings: { resourceId: number; statusId: number, leadTimeMinutes: number, afterwardMinutes: number }[] | undefined;
+      if (resource) {
+        const resourceId = await resolveResourceId(resource);
+        if (resourceId === null) {
+          console.error(`Skipping "${entry.title}" — resource "${resource}" not found.`);
+          continue;
+        }
+        bookings = [{ resourceId, statusId: 2, leadTimeMinutes: 0, afterwardMinutes: 0 }];
+      }
+
+      const body = { ...appointmentFields, ...(bookings ? { bookings } : {}) };
+
       const result = await churchtoolsClient.post<{ id: number; title: string }>(
         `/calendars/${calendarId}/appointments`,
-        entry
+        body
       );
-      console.log(`Created: "${result.title}" (ID: ${result.id})`);
+      const resourceInfo = resource ? ` (resource: ${resource})` : "";
+      console.log(`Created: "${result.title}" (ID: ${result.id})${resourceInfo}`);
     } catch (error) {
       console.error(
         `Failed to create "${entry.title}":`,

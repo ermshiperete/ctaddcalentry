@@ -1,3 +1,3 @@
-title,date,starttime,endtime,description
-Team Meeting,2025-08-01,09:00,10:30,Weekly standup
-Youth Group,2025-08-02,18:00,20:00,
+title,date,starttime,endtime,description,resource
+Team Meeting,2025-08-01,09:00,10:30,Weekly standup,office
+Youth Group,2025-08-02,18:00,20:00,,meeting room
