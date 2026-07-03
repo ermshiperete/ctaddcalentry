@@ -69,24 +69,22 @@ The CSV must have a header row with these columns (case-insensitive):
 | date        | yes      | 2025-08-01     |
 | starttime   | yes      | 09:00          |
 | endtime     | yes      | 10:30          |
-| description | no       | Weekly standup  |
+| description | no       | Weekly standup |
 | resource    | no       | GH Ndd oben    |
+| group       | no       | Leadership Team|
 
-If a `resource` column is present, the tool looks up the resource by name and books it for the appointment. The resource name must match exactly (case-insensitive). If a resource is not found, the entry is skipped and available resources are listed.
+If a `resource` column is present, the tool looks up the resource by name
+and books it for the appointment. The resource name must match exactly
+(case-insensitive). If a resource is not found, the entry is skipped and
+available resources are listed.
 
-Example CSV:
+If a `group` column is present, the tool looks up the group by name in
+ChurchTools, fetches all persons in that group, and creates one appointment
+per person.
+
+Example:
 
 ```csv
 title,date,starttime,endtime,description,resource
 Team Meeting,2025-08-01,09:00,10:30,Weekly standup,GH Ndd oben
-Youth Group,2025-08-02,18:00,20:00,,
-```
-
-## Build
-
-To compile to JavaScript:
-
-```bash
-npm run build
-node dist/index.js
 ```

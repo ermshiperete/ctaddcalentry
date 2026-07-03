@@ -36,6 +36,21 @@ function loadConfig(configPath: string): Config {
   return config;
 }
 
+interface CTGroup {
+  id: number;
+  name: string;
+  nameTranslated?: string;
+}
+
+interface CTPerson {
+  id: number;
+  firstName: string;
+  lastName: string;
+  nickname?: string;
+  email?: string;
+  birthday?: string;
+}
+
 interface AppointmentData {
   title: string;
   startDate: string;
@@ -45,6 +60,7 @@ interface AppointmentData {
   repeatId: number;
   isInternal: boolean;
   resource?: string;
+  group?: string;
 }
 
 function promptEntry(): AppointmentData[] {
@@ -160,6 +176,7 @@ function loadEntriesFromCsv(csvPath: string): AppointmentData[] {
       repeatId: 0,
       isInternal: true,
       resource: row["resource"] || undefined,
+      group: row["group"] || undefined,
     });
   }
 
@@ -224,6 +241,75 @@ async function resolveResourceId(resourceName: string): Promise<number | null> {
   return match.id;
 }
 
+let cachedGroups: CTGroup[] | null = null;
+
+async function fetchGroups(): Promise<CTGroup[]> {
+   if (cachedGroups) {
+     return cachedGroups;
+   }
+   const result = await churchtoolsClient.get<CTGroup[]>("/groups?limit=50");
+   cachedGroups = result ?? [];
+   return cachedGroups;
+ }
+
+async function resolveGroupId(groupName: string): Promise<number | null> {
+  const groups = await fetchGroups();
+  const nameLower = groupName.toLowerCase();
+  const match = groups.find(
+    (g) => g.name?.toLowerCase() === nameLower ||
+           g.nameTranslated?.toLowerCase() === nameLower
+  );
+  if (!match) {
+    console.error(`Group not found: "${groupName}". Available groups:`);
+    for (const g of groups) {
+      console.error(`  ${g.id}: ${g.nameTranslated || g.name}`);
+    }
+    return null;
+  }
+  return match.id;
+}
+
+async function getGroupMembers(groupId: number): Promise<CTPerson[]> {
+  try {
+    const result = await churchtoolsClient.get<any>(
+      `/groups/${groupId}/members`);
+
+    const persons: CTPerson[] = [];
+    if (result) {
+
+      Object.values(result).forEach((personData: any) => {
+        if (personData.personId <= 0) {
+          return;
+        }
+        persons.push({
+          id: personData.personId,
+          firstName: personData.person.domainAttributes.firstName,
+          lastName: personData.person.domainAttributes.lastName,
+        });
+      });
+    }
+    return persons;
+  } catch (error) {
+    console.error("Failed to fetch persons from group:",
+      errorHelper.getTranslatedErrorMessage(error));
+    return [];
+  }
+}
+
+async function fetchAppointmentMembers(
+  appointment: AppointmentData
+): Promise<CTPerson[]> {
+  if (appointment.group) {
+    const groupId = await resolveGroupId(appointment.group);
+    if (groupId === null) {
+      console.error(`Skipping "${appointment.title}" — group "${appointment.group}" not found.`);
+      return [];
+    }
+    return await getGroupMembers(groupId);
+  }
+  return [];
+}
+
 async function listCalendars() {
   const calendars = await churchtoolsClient.get<{ id: number; name: string }[]>("/calendars");
   console.log("\nAvailable calendars:");
@@ -243,7 +329,8 @@ function getArgValue(args: string[], flag: string): string | undefined {
 async function createAppointments(calendarId: number, entries: AppointmentData[]) {
   for (const entry of entries) {
     try {
-      const { resource, ...appointmentFields } = entry;
+      const members = await fetchAppointmentMembers(entry);
+      const { resource, group, ...appointmentFields } = entry;
 
       let bookings: { resourceId: number; statusId: number, leadTimeMinutes: number, afterwardMinutes: number }[] | undefined;
       if (resource) {
@@ -262,7 +349,15 @@ async function createAppointments(calendarId: number, entries: AppointmentData[]
         body
       );
       const resourceInfo = resource ? ` (resource: ${resource})` : "";
+      const appointmentId = result.id;
       console.log(`Created: "${result.title}" (ID: ${result.id})${resourceInfo}`);
+      for (const member of members) {
+        const meetingRequestResult = await churchtoolsClient.post<any>(
+          `/calendars/${calendarId}/appointments/${appointmentId}/meetingrequests`,
+          { inviteeId: member.id }
+        );
+        console.log(`Added meetingrequest for ${member.firstName} ${member.lastName}`);
+      }
     } catch (error) {
       console.error(
         `Failed to create "${entry.title}":`,
@@ -273,24 +368,24 @@ async function createAppointments(calendarId: number, entries: AppointmentData[]
 }
 
 async function main() {
-  const args = process.argv.slice(2);
-  const showCalendars = args.includes("--list-calendars");
-  const csvPath = getArgValue(args, "--csv");
-  const configPath = args.find((a) => !a.startsWith("--") && a !== csvPath) || "config.json";
+   const args = process.argv.slice(2);
+   const showCalendars = args.includes("--list-calendars");
+   const csvPath = getArgValue(args, "--csv");
+   const configPath = args.find((a) => !a.startsWith("--") && a !== csvPath) || "config.json";
 
-  const config = loadConfig(configPath);
-  activateLogging(LOG_LEVEL_INFO);
-  await login(config);
+   const config = loadConfig(configPath);
+   activateLogging(LOG_LEVEL_INFO);
+   await login(config);
 
-  if (showCalendars) {
-    await listCalendars();
-    return;
-  }
+   if (showCalendars) {
+     await listCalendars();
+     return;
+   }
 
-  const entries = csvPath ? loadEntriesFromCsv(csvPath) : promptEntry();
+   const entries = csvPath ? loadEntriesFromCsv(csvPath) : promptEntry();
 
-  console.log(`\nCreating ${entries.length} calendar entry/entries...\n`);
-  await createAppointments(config.calendarId, entries);
-}
+   console.log(`\nCreating ${entries.length} calendar entry/entries...\n`);
+   await createAppointments(config.calendarId, entries);
+ }
 
 main();
