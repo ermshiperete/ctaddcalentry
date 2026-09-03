@@ -63,6 +63,13 @@ interface AppointmentData {
   group?: string;
 }
 
+function toUtcIso(dateStr: string, timeStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const [h, min] = timeStr.split(":").map(Number);
+  const local = new Date(y, m - 1, d, h, min, 0);
+  return local.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
 function promptEntry(): AppointmentData[] {
   const title = readlineSync.question("Title: ");
   if (!title) {
@@ -92,8 +99,8 @@ function promptEntry(): AppointmentData[] {
 
   return [{
     title: title,
-    startDate: `${dateStr}T${startTime}:00Z`,
-    endDate: `${dateStr}T${endTime}:00Z`,
+    startDate: toUtcIso(dateStr, startTime),
+    endDate: toUtcIso(dateStr, endTime),
     allDay: false,
     note: description || "",
     repeatId: 0,
@@ -169,8 +176,8 @@ function loadEntriesFromCsv(csvPath: string): AppointmentData[] {
 
     entries.push({
       title: row["title"],
-      startDate: `${row["date"]}T${row["starttime"]}:00Z`,
-      endDate: `${row["date"]}T${row["endtime"]}:00Z`,
+      startDate: toUtcIso(row["date"], row["starttime"]),
+      endDate: toUtcIso(row["date"], row["endtime"]),
       allDay: false,
       note: row["description"] || "",
       repeatId: 0,
