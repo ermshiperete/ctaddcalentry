@@ -391,7 +391,7 @@ async function main() {
 
    const entries = csvPath ? loadEntriesFromCsv(csvPath) : promptEntry();
 
-   console.log(`\nCreating ${entries.length} calendar entry/entries...\n`);
+   console.log(`\nCreating ${entries.length} calendar ${entries.length > 1 ? 'entries' : 'entry'}...\n`);
    await createAppointments(config.calendarId, entries);
  }
 
